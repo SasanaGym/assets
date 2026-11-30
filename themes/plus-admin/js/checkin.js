@@ -276,6 +276,8 @@
     $("#checkin-reset").on("click", function () {
       $search.typeahead("val", "");
       $("#checkin-result").empty();
+      // Kembali ke default: kunjungan berikutnya dianggap bukan sesi privat.
+      $("#checkin-private").val("0");
       $search.focus();
     });
 
@@ -293,6 +295,8 @@
         activation_id: $btn.data("activation-id"),
         // Trainer opsional — dipilih pada dropdown di atas daftar hasil.
         trainer_id: $("#checkin-trainer").val() || "",
+        // "Apakah Private" — dropdown Ya/Tidak, default Tidak ("0").
+        is_private: $("#checkin-private").val() || "0",
       };
       data[csrfName] = csrfToken();
 
