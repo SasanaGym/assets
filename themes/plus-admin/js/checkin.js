@@ -434,6 +434,7 @@
           payment_method: result.value.payment_method,
           price_paid: result.value.price_paid,
           trainer_id: $("#checkin-trainer").val() || "",
+          is_private: $("#checkin-private").val() || "0",
         };
         data[csrfName] = csrfToken();
 
