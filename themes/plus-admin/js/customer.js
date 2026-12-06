@@ -27,6 +27,10 @@
  *   #dataTables-url      — endpoint sasana/customer/getDataDT
  *   .btn-delete          — dirender Customer::getDataDT(), punya
  *                          data-id & data-delete-title
+ *   .btn-period          — dirender customer-detail.php hanya untuk
+ *                          admin/owner; punya data-activation-id, data-start,
+ *                          data-end, data-package. POST ke
+ *                          sasana/customer/updatePeriod.
  */
 (function () {
   "use strict";
@@ -215,6 +219,119 @@
             cell.innerHTML = startIndex + i + 1;
           });
       },
+    });
+  }
+
+  /* ------------------------------------------------------------------
+   * Ubah periode membership (customer-detail.php)
+   *
+   * Tombolnya hanya dirender untuk admin/owner (gate-nya di server:
+   * Customer::canUpdatePeriod()), jadi di sini cukup menangani klik.
+   * ------------------------------------------------------------------ */
+  function bindPeriod() {
+    $("body").on("click", ".btn-period", function () {
+      var activationId = $(this).data("activation-id");
+      var start = $(this).data("start") || "";
+      var end = $(this).data("end") || "";
+      var pkg = $(this).data("package") || "";
+
+      if (!activationId || typeof Swal === "undefined") {
+        return;
+      }
+
+      var url =
+        (typeof module_url !== "undefined" ? module_url : "") + "/updatePeriod";
+
+      // Teks paket di-escape lewat jQuery sebelum disisipkan ke HTML Swal.
+      var packageLabel = $("<div>").text(pkg).html();
+
+      Swal.fire({
+        title: "Ubah Periode Membership",
+        icon: "question",
+        html:
+          '<div class="text-start p-3 mb-3 bg-light rounded border">' +
+          '<div class="fw-bold fs-6 text-primary">' +
+          packageLabel +
+          "</div>" +
+          "</div>" +
+          '<div class="text-start mb-2">' +
+          '<label for="swal_period_start" class="form-label fw-semibold mb-1">Tanggal Mulai</label>' +
+          '<input type="date" id="swal_period_start" class="form-control" value="' +
+          start +
+          '">' +
+          "</div>" +
+          '<div class="text-start mb-1">' +
+          '<label for="swal_period_end" class="form-label fw-semibold mb-1">Tanggal Selesai</label>' +
+          '<input type="date" id="swal_period_end" class="form-control" value="' +
+          end +
+          '">' +
+          '<small class="text-muted">Masa berlaku membership mengikuti tanggal ini.</small>' +
+          "</div>",
+        showCancelButton: true,
+        confirmButtonText: '<i class="fas fa-save me-1"></i> Simpan',
+        cancelButtonText: '<i class="fas fa-times me-1"></i> Batal',
+        buttonsStyling: false,
+        customClass: {
+          confirmButton: "btn btn-primary px-3 me-2",
+          cancelButton: "btn btn-secondary px-3",
+          popup: "rounded-3 shadow",
+        },
+        preConfirm: function () {
+          var startVal = $("#swal_period_start").val();
+          var endVal = $("#swal_period_end").val();
+
+          if (!startVal || !endVal) {
+            Swal.showValidationMessage(
+              "Tanggal mulai dan tanggal selesai wajib diisi"
+            );
+            return false;
+          }
+
+          // Aturan yang sama dengan sisi server; dicek di sini supaya
+          // admin tidak perlu menunggu round-trip untuk salah urutan.
+          if (endVal < startVal) {
+            Swal.showValidationMessage(
+              "Tanggal selesai tidak boleh lebih awal dari tanggal mulai"
+            );
+            return false;
+          }
+
+          return { start: startVal, end: endVal };
+        },
+      }).then(function (result) {
+        if (!result.isConfirmed) {
+          return;
+        }
+
+        var data = {
+          activation_id: activationId,
+          start_date: result.value.start,
+          end_date: result.value.end,
+        };
+        data[csrfName] = csrfToken();
+
+        $.ajax({
+          type: "POST",
+          url: url,
+          dataType: "json",
+          data: data,
+          success: function (res) {
+            notify(res.status === "ok" ? "success" : "error", res.message);
+            if (res.status !== "ok") {
+              return;
+            }
+            // Periode tampil di beberapa tempat (membership aktif, riwayat,
+            // badge status) — muat ulang halaman daripada menyusun ulang
+            // semuanya dari JS.
+            setTimeout(function () {
+              window.location.reload();
+            }, 900);
+          },
+          error: function () {
+            notify("error", "Terjadi kesalahan saat mengubah periode");
+          },
+        });
+      });
     });
   }
 
