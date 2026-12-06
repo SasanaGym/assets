@@ -2,9 +2,13 @@
  * customer.js — halaman Bangkok Muaythai › Customer Gym.
  *
  * Dipecah dari themes/modern/js/sasana.js: bootstrap DataTables (bagian "1")
- * dan aksi hapus (bagian "2. Hapus customer"). View customer-form.php dan
- * customer-detail.php tidak punya hook JS sama sekali, jadi tidak ada kode
- * form/kartu QR di sini.
+ * dan aksi hapus (bagian "2. Hapus customer"). View customer-form.php tidak
+ * punya hook JS; customer-detail.php hanya butuh #table-checkin (bagian
+ * "Riwayat check-in") dan .btn-period (ubah periode membership).
+ *
+ * PENTING: inisialisasi DataTables #table-checkin ADA DI SINI, bukan di dalam
+ * view. <script> inline di view dieksekusi sebelum jQuery dimuat (jQuery ada
+ * di footer), sehingga `$(...)` di sana selalu gagal dengan "$ is not defined".
  *
  * CATATAN PEMECAHAN MODUL
  * Blok "DataTables server-side" di bawah ini generik: dipakai juga oleh

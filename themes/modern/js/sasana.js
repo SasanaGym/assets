@@ -353,4 +353,36 @@ $(document).ready(function () {
     });
   }
 
+  // Laporan: sebaran customer per wilayah.
+  // Wilayah "Belum diisi"/"Tidak diketahui" tidak ikut grafik — lihat
+  // Report::regionChartData(), datanya sudah disaring di server.
+  if ($("#chart-customer-region").length && typeof sasanaReport !== "undefined") {
+    var regionSource = sasanaReport.customerByRegion || [];
+
+    new Chart(document.getElementById("chart-customer-region"), {
+      type: "doughnut",
+      data: {
+        labels: regionSource.map(function (r) {
+          return r.wilayah;
+        }),
+        datasets: [
+          {
+            data: regionSource.map(function (r) {
+              return r.jumlah;
+            }),
+            backgroundColor: regionSource.map(function (r, i) {
+              return paletteColor(i);
+            }),
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { position: "bottom", labels: { color: textColor } },
+        },
+      },
+    });
+  }
+
 });
