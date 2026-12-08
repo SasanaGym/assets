@@ -1,4 +1,11 @@
-# Simple workflow for deploying static content to GitHub Pages
+# Deploy static content to GitHub Pages
+#
+# Build dan deploy sengaja dipisah jadi dua job.
+#
+# `deploy-pages` hanya bisa mengambil artifact dari *run* yang sama, dan kalau
+# upload ada di job yang sama dengan deploy, maka "Re-run failed jobs" akan
+# menjalankan deploy sendirian tanpa artifact -> "Found 0 artifact(s)".
+# Dengan dua job, build selalu jalan lebih dulu dan artifact-nya ada.
 name: Deploy static content to Pages
 
 on:
@@ -22,22 +29,65 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Single deploy job since we're just deploying
+  # Build job: susun isi situs lalu unggah sebagai artifact "github-pages"
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Assemble site
+        run: |
+          set -euo pipefail
+          mkdir -p _site
+          # Isi artifact sama dengan `path: '.'` di template bawaan, hanya saja
+          # metadata git/CI dan folder kerja lokal tidak perlu ikut terkirim.
+          # tar dipakai karena selalu tersedia di runner (tanpa rsync eksternal).
+          tar -cf - \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='.workbuddy-ai' \
+            --exclude='_site' \
+            . | tar -xf - -C _site
+          # Pages Actions tidak menjalankan Jekyll, tapi .nojekyll mencegah
+          # path berawalan "_" dianggap file internal Jekyll.
+          touch _site/.nojekyll
+          echo "File count : $(find _site -type f | wc -l)"
+          echo "Total size : $(du -sh _site | cut -f1)"
+          test -f _site/index.html || { echo "::error::_site/index.html tidak ada"; exit 1; }
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      # Menampilkan persis apa yang akan dilihat deploy-pages. Kalau langkah ini
+      # gagal, penyebabnya ada di sini - bukan di deploy.
+      - name: Verify artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts"
+          echo "Artifact di run ini:"
+          gh api "$api" --jq '.artifacts[] | "  \(.name)  \(.size_in_bytes) bytes"'
+          count=$(gh api "$api" --jq '.artifacts | length')
+          if [ "$count" -eq 0 ]; then
+            echo "::error::Tidak ada artifact di run ini - upload gagal, deploy pasti gagal."
+            exit 1
+          fi
+
+  # Deploy job: publikasikan artifact yang sudah diunggah build job
   deploy:
+    needs: build
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          # Upload entire repository
-          path: '.'
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5

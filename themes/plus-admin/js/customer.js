@@ -615,5 +615,7 @@
     initDataTable();
     initCheckinTable();
     bindDelete();
+    bindPeriod();
+    bindChangePackage();
   });
 })();
