@@ -4,7 +4,8 @@
  * Dipecah dari themes/modern/js/sasana.js: bootstrap DataTables (bagian "1")
  * dan aksi hapus (bagian "2. Hapus customer"). View customer-form.php tidak
  * punya hook JS; customer-detail.php hanya butuh #table-checkin (bagian
- * "Riwayat check-in") dan .btn-period (ubah periode membership).
+ * "Riwayat check-in"), .btn-period (ubah periode membership), dan
+ * .btn-change-package (ganti paket membership).
  *
  * PENTING: inisialisasi DataTables #table-checkin ADA DI SINI, bukan di dalam
  * view. <script> inline di view dieksekusi sebelum jQuery dimuat (jQuery ada
@@ -35,6 +36,12 @@
  *                          admin/owner; punya data-activation-id, data-start,
  *                          data-end, data-package. POST ke
  *                          sasana/customer/updatePeriod.
+ *   .btn-change-package  — dirender customer-detail.php hanya untuk
+ *                          admin/owner; punya data-activation-id,
+ *                          data-package-id, data-package-name, data-start,
+ *                          data-used, data-price. Daftar paket tujuan dibaca
+ *                          dari #package-options (JSON). POST ke
+ *                          sasana/customer/changePackage.
  */
 (function () {
   "use strict";
@@ -230,7 +237,7 @@
    * Ubah periode membership (customer-detail.php)
    *
    * Tombolnya hanya dirender untuk admin/owner (gate-nya di server:
-   * Customer::canUpdatePeriod()), jadi di sini cukup menangani klik.
+   * Customer::canManageMembership()), jadi di sini cukup menangani klik.
    * ------------------------------------------------------------------ */
   function bindPeriod() {
     $("body").on("click", ".btn-period", function () {
@@ -336,6 +343,271 @@
           },
         });
       });
+    });
+  }
+
+  /* ------------------------------------------------------------------
+   * Ganti paket membership (customer-detail.php)
+   *
+   * Tombolnya hanya dirender untuk admin/owner (gate-nya di server:
+   * Customer::canManageMembership()), jadi di sini cukup menangani klik.
+   * Daftar paket tujuan dikirim view lewat #package-options (JSON), sama
+   * seperti pola #dataTables-column.
+   *
+   * Pratinjau periode & sisa kuota dihitung di sini supaya admin melihat
+   * akibatnya SEBELUM menyimpan: ganti ke paket berdurasi lebih pendek bisa
+   * membuat membership langsung kedaluwarsa, dan ganti ke kuota lebih kecil
+   * bisa ditolak server.
+   * ------------------------------------------------------------------ */
+
+  // Escape teks untuk disisipkan ke HTML Swal.
+  function escapeHtml(value) {
+    return $("<div>").text(value === null || value === undefined ? "" : String(value)).html();
+  }
+
+  function parseIsoDate(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+    if (!m) {
+      return null;
+    }
+    return new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+  }
+
+  function addDays(date, days) {
+    var copy = new Date(date.getTime());
+    copy.setDate(copy.getDate() + days);
+    return copy;
+  }
+
+  function formatDate(date) {
+    return (
+      ("0" + date.getDate()).slice(-2) +
+      "/" +
+      ("0" + (date.getMonth() + 1)).slice(-2) +
+      "/" +
+      date.getFullYear()
+    );
+  }
+
+  function formatRupiah(value) {
+    return "Rp " + Number(value || 0).toLocaleString("id-ID", { maximumFractionDigits: 0 });
+  }
+
+  function bindChangePackage() {
+    $("body").on("click", ".btn-change-package", function () {
+      var $btn = $(this);
+      var activationId = $btn.data("activation-id");
+      var currentId = String($btn.data("package-id") || "");
+      var currentName = $btn.data("package-name") || "-";
+      var start = $btn.data("start") || "";
+      var used = parseInt($btn.data("used"), 10) || 0;
+      var price = $btn.data("price");
+      var options = jsonFrom("#package-options") || [];
+
+      if (!activationId || !options.length || typeof Swal === "undefined") {
+        return;
+      }
+
+      var url =
+        (typeof module_url !== "undefined" ? module_url : "") +
+        "/changePackage";
+
+      var startDate = parseIsoDate(start);
+
+      // Opsi paket: paket yang sedang dipakai tidak ditawarkan lagi (server
+      // juga menolaknya, ini hanya supaya tidak bisa dipilih).
+      var optionHtml = "";
+      var firstAvailable = "";
+      options.forEach(function (pkg) {
+        var isCurrent = String(pkg.id) === currentId;
+        var quotaLabel =
+          pkg.type === "unlimited"
+            ? "Unlimited"
+            : (pkg.quota_visits || 0) + "x kunjungan";
+        var label =
+          pkg.name +
+          " — " +
+          quotaLabel +
+          " / " +
+          pkg.duration_days +
+          " hari — " +
+          formatRupiah(pkg.price);
+
+        optionHtml +=
+          '<option value="' +
+          pkg.id +
+          '"' +
+          (isCurrent ? " disabled" : "") +
+          ">" +
+          escapeHtml(label) +
+          (isCurrent ? " (dipakai)" : "") +
+          "</option>";
+
+        if (!isCurrent && firstAvailable === "") {
+          firstAvailable = String(pkg.id);
+        }
+      });
+
+      if (firstAvailable === "") {
+        notify("info", "Tidak ada paket lain yang bisa dipilih");
+        return;
+      }
+
+      Swal.fire({
+        title: "Ganti Paket Membership",
+        icon: "question",
+        width: 560,
+        html:
+          '<div class="text-start p-3 mb-3 bg-light rounded border">' +
+          '<div class="small text-muted">Paket sekarang</div>' +
+          '<div class="fw-bold fs-6 text-primary">' +
+          escapeHtml(currentName) +
+          "</div>" +
+          '<div class="small text-muted mt-1">Kunjungan terpakai: ' +
+          used +
+          " kali</div>" +
+          "</div>" +
+          '<div class="text-start mb-2">' +
+          '<label for="swal_pkg_id" class="form-label fw-semibold mb-1">Paket Baru</label>' +
+          '<select id="swal_pkg_id" class="form-select">' +
+          optionHtml +
+          "</select>" +
+          "</div>" +
+          '<div class="text-start mb-3 p-2 rounded border bg-light small" id="swal_pkg_preview"></div>' +
+          '<div class="text-start mb-1">' +
+          '<label for="swal_pkg_price" class="form-label fw-semibold mb-1">Nominal Dibayar</label>' +
+          '<input type="number" min="0" step="1000" id="swal_pkg_price" class="form-control" value="' +
+          escapeHtml(price) +
+          '">' +
+          '<small class="text-muted">Hanya ubah bila ada selisih pembayaran. ' +
+          "Nominal ini juga dipakai laporan tutup kasir pada tanggal pembelian.</small>" +
+          "</div>",
+        showCancelButton: true,
+        confirmButtonText: '<i class="fas fa-exchange-alt me-1"></i> Ganti',
+        cancelButtonText: '<i class="fas fa-times me-1"></i> Batal',
+        buttonsStyling: false,
+        customClass: {
+          confirmButton: "btn btn-primary px-3 me-2",
+          cancelButton: "btn btn-secondary px-3",
+          popup: "rounded-3 shadow",
+        },
+        didOpen: function () {
+          $("#swal_pkg_id").val(firstAvailable);
+          renderPreview();
+          $("#swal_pkg_id").on("change", renderPreview);
+        },
+        preConfirm: function () {
+          var packageId = $("#swal_pkg_id").val();
+          var priceVal = $("#swal_pkg_price").val();
+
+          if (!packageId) {
+            Swal.showValidationMessage("Paket baru wajib dipilih");
+            return false;
+          }
+
+          if (String(packageId) === currentId) {
+            Swal.showValidationMessage("Pilih paket yang berbeda");
+            return false;
+          }
+
+          if (priceVal !== "" && (isNaN(Number(priceVal)) || Number(priceVal) < 0)) {
+            Swal.showValidationMessage("Nominal dibayar tidak valid");
+            return false;
+          }
+
+          return { packageId: packageId, price: priceVal };
+        },
+      }).then(function (result) {
+        if (!result.isConfirmed) {
+          return;
+        }
+
+        var data = {
+          activation_id: activationId,
+          package_id: result.value.packageId,
+          price_paid: result.value.price,
+        };
+        data[csrfName] = csrfToken();
+
+        $.ajax({
+          type: "POST",
+          url: url,
+          dataType: "json",
+          data: data,
+          success: function (res) {
+            notify(res.status === "ok" ? "success" : "error", res.message);
+            if (res.status !== "ok") {
+              return;
+            }
+            // Paket tampil di membership aktif, riwayat, dan riwayat check-in —
+            // muat ulang halaman daripada menyusun ulang semuanya dari JS.
+            setTimeout(function () {
+              window.location.reload();
+            }, 900);
+          },
+          error: function () {
+            notify("error", "Terjadi kesalahan saat mengganti paket");
+          },
+        });
+      });
+
+      // Pratinjau: periode baru (mulai + durasi paket) dan sisa kuota.
+      function renderPreview() {
+        var id = String($("#swal_pkg_id").val());
+        var pkg = null;
+
+        for (var i = 0; i < options.length; i++) {
+          if (String(options[i].id) === id) {
+            pkg = options[i];
+            break;
+          }
+        }
+
+        var $preview = $("#swal_pkg_preview");
+        if (!pkg) {
+          $preview.text("");
+          return;
+        }
+
+        var parts = [];
+
+        if (startDate) {
+          var endDate = addDays(startDate, Math.max(1, pkg.duration_days));
+          parts.push(
+            "Periode baru: <strong>" +
+              formatDate(startDate) +
+              " s/d " +
+              formatDate(endDate) +
+              "</strong>"
+          );
+
+          if (endDate < new Date()) {
+            parts.push(
+              '<span class="text-danger"><i class="fas fa-exclamation-triangle me-1"></i>' +
+                "Masa berlaku paket ini sudah lewat — membership akan menjadi kedaluwarsa.</span>"
+            );
+          }
+        }
+
+        if (pkg.type === "unlimited") {
+          parts.push("Kunjungan tanpa batas.");
+        } else {
+          var remaining = (pkg.quota_visits || 0) - used;
+          if (remaining <= 0) {
+            parts.push(
+              '<span class="text-danger"><i class="fas fa-ban me-1"></i>Kuota paket ini (' +
+                (pkg.quota_visits || 0) +
+                " kunjungan) tidak cukup — sudah terpakai " +
+                used +
+                " kali.</span>"
+            );
+          } else {
+            parts.push("Sisa kuota setelah ganti: <strong>" + remaining + " kunjungan</strong>.");
+          }
+        }
+
+        $preview.html(parts.join("<br>"));
+      }
     });
   }
 
