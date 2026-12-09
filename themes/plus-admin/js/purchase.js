@@ -437,6 +437,7 @@
 			var data = {
 				name: name,
 				phone: phone,
+				phone_country_code: $.trim($('#new_customer_phone_country_code').val()),
 				email: $.trim($('#new_customer_email').val()),
 				gender: $.trim($('#new_customer_gender').val()),
 				address: $.trim($('#new_customer_address').val())
