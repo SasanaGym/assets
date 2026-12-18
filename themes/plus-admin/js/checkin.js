@@ -100,6 +100,11 @@
   function renderCheckinCard(item) {
     var html = "";
 
+    // Paket privat otomatis menandai sesi sebagai privat; paket reguler
+    // mengembalikan pilihan ke default "Tidak" supaya pilihan sebelumnya
+    // tidak terbawa ke peserta berikutnya.
+    $("#checkin-private").val(item.package_is_private ? "1" : "0");
+
     if (!item.has_membership) {
       var pkg = singleVisitPackage();
 
@@ -147,6 +152,19 @@
       return;
     }
 
+    var jenisBadge = item.package_is_private
+      ? ' <span class="badge bg-dark">' +
+        escapeAttr(item.private_code || "Privat") +
+        "</span>"
+      : "";
+
+    var hariLabel = "";
+    if (item.day_restriction === "weekend") {
+      hariLabel = "Weekend (Sabtu–Minggu)";
+    } else if (item.day_restriction === "weekday") {
+      hariLabel = "Weekday (Senin–Jumat)";
+    }
+
     html =
       '<div class="card sasana-checkin-card"><div class="card-body">' +
       '<div class="d-flex justify-content-between align-items-start flex-wrap">' +
@@ -167,7 +185,12 @@
       item.package_name +
       ' <span class="badge bg-secondary">' +
       item.package_type +
-      "</span></td></tr>" +
+      "</span>" +
+      jenisBadge +
+      "</td></tr>" +
+      (hariLabel
+        ? '<tr><th>Hari</th><td><strong>' + hariLabel + "</strong></td></tr>"
+        : "") +
       "<tr><th>Periode</th><td>" +
       item.start_date +
       " s/d " +
@@ -183,6 +206,9 @@
       '" ' +
       'data-activation-id="' +
       item.activation_id +
+      '" ' +
+      'data-package-private="' +
+      (item.package_is_private ? "1" : "0") +
       '">' +
       '<i class="fas fa-check-circle"></i> Check-in Sekarang</button>' +
       "</div></div>";
@@ -290,11 +316,19 @@
     // Tombol dirender renderCheckinCard, jadi klik harus didelegasikan.
     $("body").on("click", ".btn-do-checkin", function () {
       var $btn = $(this);
+      var isPrivatePackage = $btn.attr("data-package-private") === "1";
+      var trainerId = $("#checkin-trainer").val() || "";
+
+      if (isPrivatePackage && !trainerId) {
+        notify("error", "Pilih trainer untuk sesi privat.");
+        return;
+      }
+
       var data = {
         customer_id: $btn.data("customer-id"),
         activation_id: $btn.data("activation-id"),
-        // Trainer opsional — dipilih pada dropdown di atas daftar hasil.
-        trainer_id: $("#checkin-trainer").val() || "",
+        // Trainer opsional untuk paket reguler, wajib untuk paket privat.
+        trainer_id: trainerId,
         // "Apakah Private" — dropdown Ya/Tidak, default Tidak ("0").
         is_private: $("#checkin-private").val() || "0",
       };
