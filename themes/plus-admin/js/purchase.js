@@ -25,6 +25,9 @@
  *   .btn-activate       — Purchase::getDataDT() & activation-result.php,
  *                         punya data-id, data-customer, data-package
  *   .btn-cetak-bukti    — Purchase::getDataDT(), punya data-id
+ *   .btn-cancel-purchase — Purchase::getDataDT() & activation-result.php,
+ *                         punya data-id, data-cancel-mode (delete|cancel),
+ *                         data-cancel-title (admin/owner saja)
  *   #package_id         — select paket; #price_paid & #package-summary ikut terisi
  *   #customer_name      — input typeahead; id masuk ke #customer_id_hidden
  *   #modal-customer-add — modal tambah customer (purchase-form.php); field
@@ -279,6 +282,72 @@
 	}
 
 	/* ------------------------------------------------------------------
+	 * Batalkan / hapus pembelian (admin/owner)
+	 * ------------------------------------------------------------------ */
+	function bindCancelPurchase() {
+		// Didelegasikan ke document: tombol dipakai di tabel DataTables
+		// (purchase-result) dan daftar aktivasi (activation-result).
+		$(document).on('click', '.btn-cancel-purchase', function () {
+			var id = $(this).data('id');
+			var mode = $(this).data('cancel-mode') || 'cancel';
+			var isDelete = mode === 'delete';
+			var title = $(this).data('cancel-title') || (isDelete ? 'Hapus pembelian ini?' : 'Batalkan pembelian ini?');
+			var url = baseUrl() + 'sasana/purchase/cancel';
+
+			if (typeof Swal === 'undefined') {
+				return;
+			}
+
+			Swal.fire({
+				title: isDelete ? 'Konfirmasi Hapus' : 'Konfirmasi Pembatalan',
+				html: title,
+				icon: 'warning',
+				showCancelButton: true,
+				confirmButtonText: isDelete
+					? '<i class="fas fa-trash me-1"></i> Ya, hapus'
+					: '<i class="fas fa-ban me-1"></i> Ya, batalkan',
+				cancelButtonText: '<i class="fas fa-times me-1"></i> Kembali',
+				buttonsStyling: false,
+				customClass: {
+					confirmButton: 'btn btn-danger px-3 me-2',
+					cancelButton: 'btn btn-secondary px-3',
+					popup: 'rounded-3 shadow'
+				}
+			}).then(function (result) {
+				if (!result.isConfirmed) {
+					return;
+				}
+
+				var data = { id: id };
+				data[csrfName] = csrfToken();
+
+				$.ajax({
+					type: 'POST',
+					url: url,
+					dataType: 'json',
+					data: data,
+					success: function (res) {
+						notify(res.status === 'ok' ? 'success' : 'error', res.message);
+						if (res.status !== 'ok') {
+							return;
+						}
+						if (dataTable) {
+							reloadTable();
+						} else {
+							setTimeout(function () {
+								window.location.reload();
+							}, 1200);
+						}
+					},
+					error: function () {
+						notify('error', 'Terjadi kesalahan saat memproses pembelian');
+					}
+				});
+			});
+		});
+	}
+
+	/* ------------------------------------------------------------------
 	 * Form pembelian — ringkasan paket
 	 * ------------------------------------------------------------------ */
 	function bindPackageSummary() {
@@ -489,6 +558,7 @@
 		bindFilterPanel();
 		bindPrintBukti();
 		bindActivate();
+		bindCancelPurchase();
 		bindPackageSummary();
 		bindCustomerAddModal();
 
