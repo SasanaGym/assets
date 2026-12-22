@@ -71,6 +71,28 @@
 		}
 	}
 
+	/**
+	 * Buang satu invoice dari kartu "Informasi Pengembalian Handuk" setelah
+	 * dikonfirmasi kembali atau di-void, lalu sembunyikan kartunya bila kosong.
+	 * Kartu dirender server, jadi tanpa ini barisnya tetap tampil sampai reload.
+	 */
+	function removePendingReturn(id) {
+		var $card = $('#sale-pending-returns');
+		if (!$card.length) {
+			return;
+		}
+
+		$card.find('tbody tr[data-sale-id="' + id + '"]').remove();
+
+		var sisa = $card.find('tbody tr[data-sale-id]').length;
+		if (!sisa) {
+			$card.remove();
+			return;
+		}
+
+		$card.find('.pending-return-count').text(sisa);
+	}
+
 	/* ------------------------------------------------------------------
 	 * DataTables server-side
 	 * ------------------------------------------------------------------ */
@@ -477,6 +499,7 @@
 					success: function (res) {
 						notify(res.status === 'ok' ? 'success' : 'error', res.message);
 						if (res.status === 'ok') {
+							removePendingReturn(id);
 							reloadTable();
 						}
 					},
@@ -540,6 +563,8 @@
 						if (res.status !== 'ok') {
 							return;
 						}
+
+						removePendingReturn(id);
 
 						// Halaman struk tidak punya DataTables — muat ulang halaman
 						// supaya blok "Menunggu pengembalian" ikut berubah.
