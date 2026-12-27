@@ -84,7 +84,9 @@
       : "";
     var badge = item.has_membership
       ? ' <span class="badge bg-success ms-1">' + item.package_name + "</span>"
-      : ' <span class="badge bg-warning text-dark ms-1">Tanpa Paket</span>';
+      : item.pending_duo
+        ? ' <span class="badge bg-info text-dark ms-1">Paket Duo</span>'
+        : ' <span class="badge bg-warning text-dark ms-1">Tanpa Paket</span>';
 
     return (
       "<div><strong>" +
@@ -104,6 +106,57 @@
     // mengembalikan pilihan ke default "Tidak" supaya pilihan sebelumnya
     // tidak terbawa ke peserta berikutnya.
     $("#checkin-private").val(item.package_is_private ? "1" : "0");
+
+    // Paket duo yang belum diaktivasi: check-in pertama mengaktifkan paket
+    // untuk kedua peserta mulai hari ini (start_date = tanggal check-in).
+    if (!item.has_membership && item.pending_duo) {
+      var duo = item.pending_duo;
+
+      html =
+        '<div class="card sasana-checkin-card"><div class="card-body">' +
+        '<div class="d-flex justify-content-between align-items-start flex-wrap">' +
+        "<div>" +
+        '<h4 class="mb-1">' +
+        escapeAttr(item.name) +
+        "</h4>" +
+        '<p class="text-muted mb-2">' +
+        escapeAttr(item.phone || "") +
+        "</p>" +
+        "</div>" +
+        '<div class="text-end">' +
+        '<span class="badge bg-info text-dark">Paket Duo</span>' +
+        "</div>" +
+        "</div>" +
+        '<table class="table table-sm mb-3">' +
+        '<tr><th style="width:30%">Paket</th><td>' +
+        escapeAttr(duo.package_name) +
+        ' <span class="badge bg-secondary">' +
+        escapeAttr(duo.package_type) +
+        "</span></td></tr>" +
+        "<tr><th>Pasangan</th><td>" +
+        escapeAttr(duo.partner_name || "-") +
+        "</td></tr>" +
+        "<tr><th>Kuota</th><td><strong>" +
+        escapeAttr(duo.quota_text) +
+        "</strong></td></tr>" +
+        '<tr><th>Masa Berlaku</th><td>' +
+        escapeAttr(duo.duration_days) +
+        " hari — <strong>mulai dihitung dari check-in ini</strong></td></tr>" +
+        "</table>" +
+        '<div class="alert alert-info py-2 small">Setelah check-in, periode untuk kedua peserta langsung berjalan dan keduanya bisa check-in.</div>' +
+        '<button type="button" class="btn btn-success btn-lg btn-do-duo-checkin" ' +
+        'data-customer-id="' +
+        item.id +
+        '" ' +
+        'data-purchase-id="' +
+        duo.purchase_id +
+        '">' +
+        '<i class="fas fa-check-circle"></i> Check-in Sekarang</button>' +
+        "</div></div>";
+
+      $("#checkin-result").html(html);
+      return;
+    }
 
     if (!item.has_membership) {
       var pkg = singleVisitPackage();
@@ -347,6 +400,55 @@
       $.ajax({
         type: "POST",
         url: sasanaCheckinProcessUrl,
+        dataType: "json",
+        data: data,
+        success: function (res) {
+          notify(res.status === "ok" ? "success" : "error", res.message);
+          if (res.status === "ok") {
+            setTimeout(function () {
+              window.location.reload();
+            }, 1400);
+          } else {
+            resetButton();
+          }
+        },
+        error: function () {
+          notify("error", "Terjadi kesalahan saat memproses check-in");
+          resetButton();
+        },
+      });
+    });
+
+    // Paket duo: check-in pertama sekaligus mengaktifkan paket untuk kedua
+    // peserta mulai hari ini.
+    $("body").on("click", ".btn-do-duo-checkin", function () {
+      var $btn = $(this);
+      var url =
+        typeof sasanaCheckinDuoUrl !== "undefined"
+          ? sasanaCheckinDuoUrl
+          : baseUrl() + "sasana/checkin/duoCheckin";
+
+      var data = {
+        customer_id: $btn.data("customer-id"),
+        purchase_id: $btn.data("purchase-id"),
+        trainer_id: $("#checkin-trainer").val() || "",
+        is_private: $("#checkin-private").val() || "0",
+      };
+      data[csrfName] = csrfToken();
+
+      function resetButton() {
+        $btn
+          .prop("disabled", false)
+          .html('<i class="fas fa-check-circle"></i> Check-in Sekarang');
+      }
+
+      $btn
+        .prop("disabled", true)
+        .html('<i class="fas fa-spinner fa-spin"></i> Memproses...');
+
+      $.ajax({
+        type: "POST",
+        url: url,
         dataType: "json",
         data: data,
         success: function (res) {

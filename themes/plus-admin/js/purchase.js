@@ -355,11 +355,23 @@
 			return;
 		}
 
+		// Customer pasangan hanya relevan untuk paket duo: tampilkan + wajibkan
+		// isiannya saat paket duo dipilih, kosongkan saat pindah ke paket biasa.
+		function togglePartner(isDuo) {
+			$('#row-partner').toggle(isDuo);
+			$('#partner_name').prop('required', isDuo);
+			if (!isDuo) {
+				$('#partner_name').val('');
+				$('#partner_customer_id_hidden').val('');
+			}
+		}
+
 		$('#package_id').on('change', function () {
 			var data = sasanaPackageData[$(this).val()];
 
 			if (!data) {
 				$('#package-summary').text('Pilih paket untuk melihat ringkasan.');
+				togglePartner(false);
 				return;
 			}
 
@@ -368,12 +380,23 @@
 			var quotaText =
 				data.type === 'quota' ? data.quota + 'x kunjungan' : 'Unlimited';
 
+			togglePartner(!!data.is_duo);
+
 			$('#package-summary').html(
 				'<strong>' + quotaText + '</strong> — masa berlaku <strong>' +
 				data.duration + ' hari</strong>' +
-				' — harga <strong>' + money(data.price) + '</strong>'
+				' — harga <strong>' + money(data.price) + '</strong>' +
+				(data.is_duo ? ' — <strong>Paket Duo</strong> (2 customer, kuota bersama)' : '')
 			);
 		});
+
+		// Setelah validasi gagal, paket yang sudah terpilih dirender ulang server:
+		// pastikan baris pasangan tampil tanpa menimpa nominal yang sudah diisi.
+		var initial = sasanaPackageData[$('#package_id').val()];
+		if (initial && initial.is_duo) {
+			$('#row-partner').show();
+			$('#partner_name').prop('required', true);
+		}
 	}
 
 	/* ------------------------------------------------------------------
@@ -566,6 +589,17 @@
 		initCustomerTypeahead({
 			input: '#customer_name',
 			hidden: '#customer_id_hidden',
+			url:
+				typeof sasanaCustomerSearchUrl !== 'undefined' && sasanaCustomerSearchUrl
+					? sasanaCustomerSearchUrl
+					: baseUrl() + 'sasana/customer/typeahead'
+		});
+
+		// Customer pasangan untuk paket duo — endpoint pencarian yang sama.
+		initCustomerTypeahead({
+			input: '#partner_name',
+			hidden: '#partner_customer_id_hidden',
+			name: 'partner-customers',
 			url:
 				typeof sasanaCustomerSearchUrl !== 'undefined' && sasanaCustomerSearchUrl
 					? sasanaCustomerSearchUrl
